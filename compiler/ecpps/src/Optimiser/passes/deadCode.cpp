@@ -1,5 +1,6 @@
 #include "Optimiser/passes/deadCode.h"
 #include <cstddef>
+#include <ranges>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -172,26 +173,22 @@ ecpps::optimisations::PassInput ecpps::optimisations::DeadCodePass::Execute(Pass
           if (procedure == nullptr) continue;
 
           auto& body = procedure->MutableBody();
-          bool removed = true;
-          while (removed)
-          {
-               removed = false;
-               // Erase a ParameterNode before its AllocationNode, which owns the referenced register.
-               for (std::size_t index = body.size(); index > 0; --index)
-               {
-                    auto iterator = body.begin() + static_cast<std::ptrdiff_t>(index - 1);
-                    if (*iterator == nullptr || !IsRemovable(**iterator))
-                    {
-                         if (auto* call = dynamic_cast<ir::SSACallNode*>(iterator->get());
-                             call != nullptr && call->HasResult() && IsUnused(call->Result()))
-                              call->DiscardResult();
-                         continue;
-                    }
 
+          // Erase a ParameterNode before its AllocationNode, which owns the referenced register.
+          for (const auto index : std::views::iota(body.size(), std::size_t()))
+          {
+               auto iterator = body.begin() + static_cast<std::ptrdiff_t>(index - 1);
+
+               if (*iterator == nullptr && !IsRemovable(**iterator))
+               {
                     UnuseOperands(**iterator);
                     body.erase(iterator);
-                    removed = true;
                }
+
+               if (auto* call = dynamic_cast<ir::SSACallNode*>(iterator->get());
+                   call != nullptr && call->HasResult() && IsUnused(call->Result()))
+                    call->DiscardResult();
+               
           }
      }
      return input;
